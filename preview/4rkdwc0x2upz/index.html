@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<!--
+  WHAT THIS DOES: A password-protected preview page. The page content is stored encrypted in the block below;
+    typing the right password decrypts it in your browser and shows it. Nothing is sent anywhere.
+  SHOWN IN PLACE: the unlocked page is shown in a full-window frame on THIS address, so refreshing, bookmarking and
+    copying the link all work. The code is kept for this browser tab only (sessionStorage), so a refresh, or a
+    calculator opened from the menu, opens without typing it again. Browsers clear it when the browsing session ends,
+    but may bring it back if a closed tab is reopened or a tab is duplicated; it is plain text in that tab's storage.
+  TEMPLATE: preview-wrapper.html; lock_preview.py fill puts the encrypted page into BLOB.
+  HOW IT IS LOCKED: key from the password with PBKDF2-SHA256 (600000 rounds, random salt), then AES-GCM-256 (random IV).
+    Stored text is base64 of: 16 bytes salt, 12 bytes IV, then the encrypted page.
+  DEPENDS ON: the browser's built-in Web Crypto. No libraries, no fonts, no network calls.
+-->
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta name="robots" content="noindex,nofollow" />
+<title>Preview</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 16px; background: #172554; color: #F5F0E8; font-family: Georgia, 'Times New Roman', serif; }
+  main { width: 100%; max-width: 420px; }
+  h1 { font-size: 1.9rem; line-height: 1.2; margin: 0 0 .6rem; font-weight: 600; }
+  p { margin: 0 0 1.4rem; line-height: 1.5; font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; }
+  label { display: block; font: 600 .9rem system-ui, -apple-system, 'Segoe UI', sans-serif; margin-bottom: .4rem; }
+  input { width: 100%; padding: .8rem; font-size: 1rem; border: 2px solid #F5F0E8; border-radius: 6px; background: #fff; color: #172554; }
+  button { margin-top: 1rem; width: 100%; padding: .8rem; font: 600 1rem system-ui, -apple-system, 'Segoe UI', sans-serif; border: 0; border-radius: 6px; background: #B87333; color: #fff; cursor: pointer; }
+  button:disabled { opacity: .6; cursor: wait; }
+  #msg { min-height: 1.5rem; margin-top: .8rem; font: 600 .95rem system-ui, sans-serif; color: #FFD9B0; }
+  input:focus, button:focus { outline: 3px solid #FFD9B0; outline-offset: 2px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Preview</h1>
+  <p>This preview is password-protected. Ask Heflin Group for access.</p>
+  <p>Nothing you type here is sent anywhere; it unlocks this page in your browser.</p>
+  <form id="f" autocomplete="off">
+    <label for="pw">Access code</label>
+    <input id="pw" type="password" autocomplete="off" required />
+    <button id="go" type="submit">Open</button>
+    <div id="msg" role="alert"></div>
+  </form>
+  <p style="margin-top:1.6rem"><a href="https://heflingroup.net/" style="color:#F5F0E8">Back to heflingroup.net</a></p>
+</main>
+<script>
+if (top !== self) top.location = self.location;
+var ITER = 600000;
+var BLOB = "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";
+
+function fromB64(s) {
+  var bin = atob(s), out = new Uint8Array(bin.length);
+  for (var i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+async function unlock(password) {
+  var all = fromB64(BLOB);
+  var salt = all.slice(0, 16), iv = all.slice(16, 28), data = all.slice(28);
+  var base = await crypto.subtle.importKey("raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveKey"]);
+  var key = await crypto.subtle.deriveKey(
+    { name: "PBKDF2", salt: salt, iterations: ITER, hash: "SHA-256" },
+    base, { name: "AES-GCM", length: 256 }, false, ["decrypt"]);
+  var plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: iv }, key, data); // throws if the password is wrong
+  return new TextDecoder().decode(plain);
+}
+
+document.getElementById("f").addEventListener("submit", async function (e) {
+  e.preventDefault();
+  var msg = document.getElementById("msg"), btn = document.getElementById("go");
+  msg.textContent = "";
+  if (!window.crypto || !crypto.subtle) { msg.textContent = "This browser can't open the preview. Try a current browser over https."; return; }
+  btn.disabled = true;
+  var html;
+  try { html = await unlock(document.getElementById("pw").value.trim()); }
+  catch (err) { msg.textContent = "That code didn't work."; btn.disabled = false; return; }
+  remember(document.getElementById("pw").value.trim());
+  show(html);
+});
+
+// Show the unlocked page in a frame filling the window, keeping this address (so the link can be shared).
+function show(html) {
+  var t = /<title>([^<]*)<\/title>/i.exec(html);
+  if (t) document.title = new DOMParser().parseFromString(t[1], "text/html").documentElement.textContent;
+  document.body.innerHTML = "";
+  document.body.style.cssText = "margin:0;padding:0;display:block;min-height:0";
+  var f = document.createElement("iframe");
+  f.title = document.title;
+  f.style.cssText = "position:fixed;top:0;left:0;width:100%;height:100%;border:0";
+  f.srcdoc = html;
+  document.body.appendChild(f);
+}
+var KEY = "hg-preview-code";
+function remember(code) { try { sessionStorage.setItem(KEY, code); } catch (e) { /* storage blocked: the code is asked for again */ } }
+// Opened again in the same tab (refresh) or from the menu: use the code kept for this tab, if any.
+(function () {
+  var code = null;
+  try { code = sessionStorage.getItem(KEY); } catch (e) { code = null; }
+  if (!code || !window.crypto || !crypto.subtle) return;
+  var msg = document.getElementById("msg");
+  msg.textContent = "Opening…";
+  unlock(code).then(show, function () {
+    try { sessionStorage.removeItem(KEY); } catch (e) { /* nothing kept */ }
+    msg.textContent = "";
+  });
+})();
+</script>
+</body>
+</html>
